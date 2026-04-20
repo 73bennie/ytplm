@@ -1,0 +1,11 @@
+/data/BACKUP-metadata.db
+/data/metadata.db
+/data/metadata.db-shm
+/data/metadata.db-wal
+/data/raw-metadata.db
+/data/raw-metadata.db-shm
+/data/raw-metadata.db-wal
+/data/tracksOnDisk.db
+/tracksOnDisk.db
+/tracksOnDisk.db-shm
+/tracksOnDisk.db-wal
