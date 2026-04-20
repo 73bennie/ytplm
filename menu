@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# THIS IS THE OLD MAIN ON GITHUB
 
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 
