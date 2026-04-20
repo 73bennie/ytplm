@@ -1,0 +1,38 @@
+[UNEXPECTED] /home/mrthingfish/Music/Badgerino
+[UNEXPECTED] /home/mrthingfish/Music/Black Rebel Motorcycle Club
+[UNEXPECTED] /home/mrthingfish/Music/Bon Jovi
+[UNEXPECTED] /home/mrthingfish/Music/Bruce Springsteen
+[UNEXPECTED] /home/mrthingfish/Music/Buffalo Springfield
+[UNEXPECTED] /home/mrthingfish/Music/Cello Music
+[UNEXPECTED] /home/mrthingfish/Music/Don Henley
+[UNEXPECTED] /home/mrthingfish/Music/Gin Blossoms
+[UNEXPECTED] /home/mrthingfish/Music/Golden Earring
+[UNEXPECTED] /home/mrthingfish/Music/Howlin' Wolf
+[UNEXPECTED] /home/mrthingfish/Music/James Taylor
+[UNEXPECTED] /home/mrthingfish/Music/John Lennon
+[UNEXPECTED] /home/mrthingfish/Music/Kings Of Leon
+[UNEXPECTED] /home/mrthingfish/Music/Minutemen
+[UNEXPECTED] /home/mrthingfish/Music/Patsy Cline
+[UNEXPECTED] /home/mrthingfish/Music/Poco
+[UNEXPECTED] /home/mrthingfish/Music/Ratt
+[UNEXPECTED] /home/mrthingfish/Music/Sade
+[UNEXPECTED] /home/mrthingfish/Music/Skid Row
+[UNEXPECTED] /home/mrthingfish/Music/The Breeders
+[UNEXPECTED] /home/mrthingfish/Music/The Caretaker
+[UNEXPECTED] /home/mrthingfish/Music/The Clash
+[UNEXPECTED] /home/mrthingfish/Music/The Groundhogs
+[UNEXPECTED] /home/mrthingfish/Music/The Jerky Boys
+[UNEXPECTED] /home/mrthingfish/Music/The Replacements
+[UNEXPECTED] /home/mrthingfish/Music/The Saints
+[UNEXPECTED] /home/mrthingfish/Music/Thin Lizzy
+[UNEXPECTED] /home/mrthingfish/Music/Van Morrison
+[UNEXPECTED] /home/mrthingfish/Music/Waylon Jennings
+[UNEXPECTED] /home/mrthingfish/Music/Yo-Yo Ma
+
+Expected artist dirs: 146
+Actual artist dirs:   176
+OK:                  146
+Missing:             0
+Unexpected:          30
+
+Log written to: /home/mrthingfish/.bin/ytplm/logs/unexpected-artist-paths.log

@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+
+DB="${DB:-$PROJECT_ROOT/metadata.db}"
+RULES_FILE="${DATA_DIR:-$PROJECT_ROOT}/normalization-rules.tsv"
+
+sqlite_escape() {
+    printf '%s' "$1" | sed "s/'/''/g"
+}
+
+[[ -f "$RULES_FILE" ]] || exit 0
+
+tail -n +2 "$RULES_FILE" | while IFS='|' read -r playlist_id artist album; do
+    [[ -n "${playlist_id:-}" ]] || continue
+
+    sqlite3 "$DB" "
+        UPDATE tracks
+        SET artist = '$(sqlite_escape "$artist")',
+            album  = '$(sqlite_escape "$album")'
+        WHERE playlist_id = '$(sqlite_escape "$playlist_id")';
+    "
+done

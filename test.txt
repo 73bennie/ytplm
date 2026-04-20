@@ -1,0 +1,21 @@
+playlist_id                                title                                                        playlist_count  raw_track_rows  missing_count
+-----------------------------------------  -----------------------------------------------------------  --------------  --------------  -------------
+OLAK5uy_lScsDKDTMLRU739uuA1pVp1MYCQP94PI4  Album - Anthology                                            36              8               28           
+OLAK5uy_k6DQIzfcQ94K-SZ2nlQicUOafxFeTCRaQ  Album - The Endless River                                    18              0               18           
+OLAK5uy_kzeFzqprHkQM8-VhF8ZfdnXbXa90yoyvM  Album - Nothing's Shocking                                   11              6               5            
+OLAK5uy_l0Nk0p9e2YptXqZz0MeGG13yGijONsKyk  Album - Legacy                                               116             112             4            
+PLLIRtkuwE0TseYzsI4N-AEwNokkIx9jFy         Bryan Adams - “Classic Pt. II” (Full Album)                  53              49              4            
+OLAK5uy_lhNc2Lur7AwLhM-PTQ3D5dCECGz4mhT8Q  Album - Star Time                                            71              68              3            
+OLAK5uy_nEbMw9FToP5riZ-fOhZbRnG8NnFgZFBP8  Album - Honk (Deluxe)                                        47              45              2            
+OLAK5uy_k5TQ1P3EgIgG3ZA0Qqjr2-YKhoV3Awkks  Album - John Lennon in Jazz (A Jazz Tribute to John Lennon)  17              15              2            
+OLAK5uy_lIzq3mtJrIEo2RsGP8sJ6AXWYZBXsd84k  Album - Pretenders II                                        12              10              2            
+OLAK5uy_ms4gaa32_AAiAZZNr0t8mekuDtkaHq6q4  Album - The Bottom Line 1979 (live)                          12              10              2            
+OLAK5uy_m6Eb8Tmj_vCs0Gl3_-4IQiSAyVyWRFBU8  Album - 30 Greatest Hits                                     30              29              1            
+OLAK5uy_k3eeaTNdPpwG8mFKNSNhNhX4RNAa-55nc  Album - Danzig                                               10              9               1            
+OLAK5uy_lETvxzRtORYQtaEiNU3qfsWcprSps9_Ec  Album - Down Every Road 1962-1994                            100             99              1            
+OLAK5uy_nx4LqjNrBbNQF86kPPO2VMw_mGgg9oF9c  Album - Moontan (Remastered & Expanded)                      21              20              1            
+OLAK5uy_mPOpG9nPewSF2Lwni-YSc8UX7dkERtzT0  Album - No Depression                                        19              18              1            
+OLAK5uy_n9WUTB_4OQrdWpYLJE6XEWZi9UswQjD7E  Album - Plastic Surgery Disasters/In God We Trust, Inc.      22              21              1            
+OLAK5uy_mT4_wj5w5pfWHUCiv3sW_vGWaIydqurM4  Album - Portrait of Yo-Yo Ma                                 13              12              1            
+OLAK5uy_mghP0aAiAdau-mMijnbWpGx8upiisA39c  Album - Static Age                                           17              16              1            
+OLAK5uy_mnQmwmdTbuQRCxN6NpUB9VNJl9B1ZEJ6c  Album - The Very Best Of Marvin Gaye                         22              21              1            

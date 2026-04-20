@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# DESC: Main menu for ytplm
+# TAGS: bash, menu, ytplm
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+source "lib/config.sh"
+source "lib/bootstrap.sh"
+source "lib/common.sh"
+
+ensure_environment || exit $?
+
+declare -a MENU_ORDER=()
+declare -A MENU_LABELS=()
+declare -A MENU_FUNCS=()
+
+register_menu_item() {
+    local key="$1"
+    local label="$2"
+    local func="$3"
+
+    MENU_ORDER+=("$key")
+    MENU_LABELS["$key"]="$label"
+    MENU_FUNCS["$key"]="$func"
+}
+
+count_available_playlists() {
+    awk '
+        /^[[:space:]]*$/ { next }
+        /^[[:space:]]*#/ { next }
+        { count++ }
+        END { print count + 0 }
+    ' "$PLAYLIST_FILE" 2>/dev/null
+}
+
+has_metadata_inconsistencies() {
+    sqlite3 "$DB" "
+        SELECT 1
+        FROM tracks
+        WHERE artist IS NOT NULL
+          AND artist != ''
+          AND album IS NOT NULL
+          AND album != ''
+        GROUP BY playlist_id
+        HAVING COUNT(DISTINCT artist) > 1
+            OR COUNT(DISTINCT album) > 1
+        LIMIT 1;
+    "
+}
+
+build_menu() {
+    MENU_ORDER=()
+    MENU_LABELS=()
+    MENU_FUNCS=()
+
+    register_menu_item "1" "Fetch and update playlist metadata" "run_fetch_metadata"
+
+    if [[ "$(has_metadata_inconsistencies)" == "1" ]]; then
+        register_menu_item "2" "Normalize playlist artist/album metadata (inconsistencies found)" "run_normalize"
+    else
+        register_menu_item "2" "Normalize playlist artist/album metadata" "run_normalize"
+    fi
+
+    register_menu_item "3" "Download tracks with metadata tagging" "run_download"
+    register_menu_item "4" "Fetch metadata, then download ready playlists" "run_fetch_and_download_ready"
+}
+
+show_main_menu() {
+    local key
+    local label
+
+    build_menu
+
+    echo -e "${CYAN}=== YouTube Music Playlist Manager ===${RESET}"
+
+    for key in "${MENU_ORDER[@]}"; do
+        label="${MENU_LABELS[$key]}"
+
+        if [[ "$key" == "2" && "$label" == *"(inconsistencies found)"* ]]; then
+            echo -e "${RED}${key}) ${label}${RESET}"
+        else
+            echo -e "${GREEN}${key})${RESET} ${label}"
+        fi
+    done
+
+    echo -e "${GREEN}0)${RESET} Exit"
+    echo
+}
+
+run_fetch_metadata() {
+	clear
+    local playlist_count
+
+    echo -e "${CYAN}=== Fetch and Update Playlist Metadata ===${RESET}"
+    echo
+
+    playlist_count="$(count_available_playlists)"
+
+    if [[ "$playlist_count" -eq 0 ]]; then
+        echo -e "${RED}No available playlists${RESET}"
+        echo
+        return 0
+    fi
+
+    ./get-metadata.sh -f "$PLAYLIST_FILE"
+    echo
+    return 0
+}
+
+run_normalize() {
+	clear
+    ./normalize.sh
+    echo
+    return 0
+}
+
+run_download() {
+	clear
+    echo -e "${CYAN}=== Download Tracks ===${RESET}"
+    echo
+    ./download.sh
+    echo
+    return 0
+}
+
+run_fetch_and_download_ready() {
+	clear
+    local playlist_count
+    local metadata_status=0
+
+    echo -e "${CYAN}=== Fetch Metadata and Download Ready Playlists ===${RESET}"
+    echo
+
+    playlist_count="$(count_available_playlists)"
+
+    if [[ "$playlist_count" -eq 0 ]]; then
+        echo -e "${RED}No available playlists${RESET}"
+        echo
+        return 0
+    fi
+
+    if ./get-metadata.sh -f "$PLAYLIST_FILE"; then
+        metadata_status=0
+    else
+        metadata_status=$?
+    fi
+
+    echo
+
+    if [[ "$metadata_status" -ne 0 ]]; then
+        echo -e "${RED}Metadata fetch failed. Skipping download step.${RESET}"
+        echo
+        return 0
+    fi
+
+    ./download.sh --all
+    echo
+    return 0
+}
+
+dispatch_menu_choice() {
+    local choice="$1"
+    local func="${MENU_FUNCS[$choice]:-}"
+
+    if [[ -n "$func" ]]; then
+        "$func"
+        return 0
+    fi
+
+    return 1
+}
+
+main() {
+    local option
+
+    while true; do
+        show_main_menu
+        read -rp "Choose an option: " option
+
+        case "$option" in
+            0|q|"")
+                echo -e "${YELLOW}Exiting...${RESET}"
+                break
+                ;;
+        esac
+
+        if ! dispatch_menu_choice "$option"; then
+            echo -e "${RED}Invalid option.${RESET}"
+            sleep 1
+        fi
+    done
+}
+
+main "$@"

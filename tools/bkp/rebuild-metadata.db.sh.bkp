@@ -1,0 +1,99 @@
+#!/bin/bash
+# DESC: Rebuild metadata.db from raw-metadata.db
+# TAGS: bash, sqlite, ytplm, metadata, rebuild
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+RAW_DB="${RAW_DB:-raw-metadata.db}"
+OUT_DB="${DB:-metadata.db}"
+
+sanitize_db_entry() {
+    local input="$1"
+
+    LC_ALL=C printf '%s' "$input" |
+        tr '[:upper:]' '[:lower:]' |
+        sed '
+            s/[^a-z0-9]/ /g
+            s/[[:space:]]\+/ /g
+            s/^ *//
+            s/ *$//
+        '
+}
+
+sqlite_escape() {
+    printf '%s' "$1" | sed "s/'/''/g"
+}
+
+[[ -f "$RAW_DB" ]] || {
+    echo "Missing raw metadata database: $RAW_DB" >&2
+    exit 1
+}
+
+tmp_sql="$(mktemp)"
+trap 'rm -f "$tmp_sql"' EXIT
+
+cat > "$tmp_sql" <<'SQL'
+PRAGMA journal_mode=WAL;
+PRAGMA synchronous=NORMAL;
+BEGIN;
+
+DROP TABLE IF EXISTS tracks;
+
+CREATE TABLE tracks (
+    id TEXT PRIMARY KEY,
+    playlist_id TEXT NOT NULL,
+    track_number INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    album TEXT NOT NULL,
+    thumbnail_url TEXT,
+    downloaded INTEGER DEFAULT 0,
+    tagged INTEGER DEFAULT 0,
+    genre TEXT
+);
+
+CREATE INDEX idx_playlist_id ON tracks(playlist_id);
+CREATE INDEX idx_track_number ON tracks(track_number);
+CREATE INDEX idx_downloaded ON tracks(downloaded);
+SQL
+
+sqlite3 -readonly -separator $'\x1f' "$RAW_DB" "
+    SELECT
+        COALESCE(track_id, ''),
+        COALESCE(playlist_id, ''),
+        COALESCE(track_number, 0),
+        REPLACE(REPLACE(COALESCE(title, ''), char(10), ' '), char(13), ' '),
+        REPLACE(REPLACE(COALESCE(artist, ''), char(10), ' '), char(13), ' '),
+        REPLACE(REPLACE(COALESCE(album, ''), char(10), ' '), char(13), ' '),
+        REPLACE(REPLACE(COALESCE(thumbnail, ''), char(10), ' '), char(13), ' ')
+    FROM raw_tracks
+    WHERE TRIM(COALESCE(track_id, '')) != '';
+" | while IFS=$'\x1f' read -r id playlist_id track_number title artist album thumbnail_url; do
+    title="$(sanitize_db_entry "$title")"
+    artist="$(sanitize_db_entry "$artist")"
+    album="$(sanitize_db_entry "$album")"
+
+    [[ -n "$title" ]] || title="unknown title"
+    [[ -n "$artist" ]] || artist="unknown artist"
+    [[ -n "$album" ]] || album="unknown album"
+    [[ -n "$track_number" ]] || track_number=0
+
+    printf "INSERT INTO tracks (id, playlist_id, track_number, title, artist, album, thumbnail_url) VALUES ('%s','%s',%s,'%s','%s','%s',%s);\n" \
+        "$(sqlite_escape "$id")" \
+        "$(sqlite_escape "$playlist_id")" \
+        "$track_number" \
+        "$(sqlite_escape "$title")" \
+        "$(sqlite_escape "$artist")" \
+        "$(sqlite_escape "$album")" \
+        "$(if [[ -n "$thumbnail_url" ]]; then printf "'%s'" "$(sqlite_escape "$thumbnail_url")"; else printf "NULL"; fi)" \
+        >> "$tmp_sql"
+done
+
+echo "COMMIT;" >> "$tmp_sql"
+
+sqlite3 "$OUT_DB" < "$tmp_sql"
+
+if [[ -x "$SCRIPT_DIR/apply-normalization-rules.sh" ]]; then
+    "$SCRIPT_DIR/apply-normalization-rules.sh"
+fi

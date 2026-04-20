@@ -1,0 +1,263 @@
+#!/usr/bin/env bash
+# DESC: Playlist normalization helpers for ytplm
+# TAGS: bash, sqlite, normalize, ytplm
+
+: <<'DOC'
+Normalization module for ytplm.
+
+Purpose:
+- identify playlists with inconsistent artist/album metadata
+- allow the user to choose or enter the correct values
+- sanitize custom values before showing the final confirmation
+- update all tracks in the chosen playlist to those values
+- save normalization rules for future rebuilds
+DOC
+
+list_inconsistent_playlists() {
+    local norm_log="${LOG_DIR:-$PROJECT_ROOT/logs}/inconsistent-playlists.log"
+
+    mkdir -p "$(dirname "$norm_log")" || return 1
+
+    sqlite3 -readonly "$DB" "
+        SELECT
+            playlist_id,
+            GROUP_CONCAT(DISTINCT COALESCE(NULLIF(TRIM(artist), ''), '[blank artist]')),
+            GROUP_CONCAT(DISTINCT COALESCE(NULLIF(TRIM(album), ''), '[blank album]')),
+            SUM(
+                CASE
+                    WHEN COALESCE(TRIM(artist), '') = ''
+                      OR COALESCE(TRIM(album), '') = ''
+                    THEN 1
+                    ELSE 0
+                END
+            ) AS blank_rows
+        FROM tracks
+        GROUP BY playlist_id
+        HAVING COUNT(
+                   DISTINCT COALESCE(NULLIF(TRIM(artist), ''), '[blank artist]')
+                         || ' - ' ||
+                         COALESCE(NULLIF(TRIM(album), ''), '[blank album]')
+               ) > 1
+            OR SUM(
+                   CASE
+                       WHEN COALESCE(TRIM(artist), '') = ''
+                         OR COALESCE(TRIM(album), '') = ''
+                       THEN 1
+                       ELSE 0
+                   END
+               ) > 0;
+    " | while IFS='|' read -r id artists albums blank_rows; do
+        local first_artist
+        local first_album
+        local suffix=""
+
+        first_artist=$(echo "$artists" | cut -d',' -f1)
+        first_album=$(echo "$albums" | cut -d',' -f1)
+
+        if [[ "${blank_rows:-0}" -gt 0 ]]; then
+            suffix=" [blank rows: $blank_rows]"
+        fi
+
+        echo "$id|$first_artist - $first_album$suffix"
+    done | tee "$norm_log"
+}
+
+normalize_playlist_id() {
+    local pid="$1"
+    local artist
+    local album
+    local combo
+    local selection
+    local confirm
+    local sel_artist=""
+    local sel_album=""
+    local raw_input_artist=""
+    local raw_input_album=""
+    local escaped_artist
+    local escaped_album
+    local raw_title=""
+    local display_artist
+    local display_album
+    local -a combos
+    local raw_db=""
+    local norm_rules_file="${DATA_DIR:-$PROJECT_ROOT/data}/normalization-rules.tsv"
+
+    if [[ -n "${RAW_DB:-}" ]]; then
+        raw_db="$RAW_DB"
+    elif [[ -n "${DATA_DIR:-}" ]]; then
+        raw_db="$DATA_DIR/raw-metadata.db"
+    else
+        raw_db="$PROJECT_ROOT/data/raw-metadata.db"
+    fi
+
+    if [[ -f "$raw_db" ]]; then
+        raw_title="$(sqlite3 -readonly "$raw_db" "
+            SELECT title
+            FROM raw_playlists
+            WHERE playlist_id = '$(sqlite_escape "$pid")'
+            LIMIT 1;
+        " 2>/dev/null)"
+    fi
+
+    echo -e "\nUnique artist/album combinations for playlist $pid:\n" >&2
+    [[ -n "${raw_title:-}" ]] && echo -e "Raw playlist title: ${CYAN}$raw_title${RESET}\n" >&2
+
+    mapfile -t combos < <(sqlite3 -readonly "$DB" "
+        SELECT DISTINCT
+            COALESCE(artist, '') || '|' || COALESCE(album, '')
+        FROM tracks
+        WHERE playlist_id = '$(sqlite_escape "$pid")';
+    ")
+
+    if [[ "${#combos[@]}" -eq 0 ]]; then
+        echo -e "${YELLOW}No track rows found for playlist ${pid}.${RESET}"
+        return 1
+    fi
+
+    for i in "${!combos[@]}"; do
+        artist="$(cut -d'|' -f1 <<< "${combos[$i]}")"
+        album="$(cut -d'|' -f2 <<< "${combos[$i]}")"
+
+        display_artist="$artist"
+        display_album="$album"
+
+        [[ -n "${display_artist//[[:space:]]/}" ]] || display_artist="[blank artist]"
+        [[ -n "${display_album//[[:space:]]/}" ]] || display_album="[blank album]"
+
+        printf "%2d) %s — %s\n" "$((i + 1))" "$display_artist" "$display_album"
+    done
+
+    echo " C) Enter custom artist and album"
+    echo " 0) Cancel"
+
+    while true; do
+        echo -ne "\nChoose correct combination (number, C for custom, or 0 to cancel): "
+        read -r selection
+
+        if [[ "$selection" == "0" ]]; then
+            echo -e "${YELLOW}Cancelled. Returning to playlist selection.${RESET}"
+            return 0
+
+        elif [[ "$selection" =~ ^[0-9]+$ ]] && (( selection >= 1 && selection <= ${#combos[@]} )); then
+            combo="${combos[$((selection - 1))]}"
+            sel_artist="$(cut -d'|' -f1 <<< "$combo")"
+            sel_album="$(cut -d'|' -f2 <<< "$combo")"
+
+            if [[ -z "${sel_artist//[[:space:]]/}" || -z "${sel_album//[[:space:]]/}" ]]; then
+                echo -e "${YELLOW}That selection contains a blank artist or album. Use C to enter custom values.${RESET}"
+                continue
+            fi
+
+            break
+
+        elif [[ "$selection" =~ ^[Cc]$ ]]; then
+            while true; do
+                echo -ne "Enter custom artist: "
+                read -r raw_input_artist
+                echo -ne "Enter custom album: "
+                read -r raw_input_album
+
+                sel_artist="$(sanitize_db_entry "$raw_input_artist")"
+                sel_album="$(sanitize_db_entry "$raw_input_album")"
+
+                if [[ -z "$sel_artist" || -z "$sel_album" ]]; then
+                    echo -e "${RED}Both artist and album must be non-empty after sanitizing.${RESET}"
+                    continue
+                fi
+
+                echo -e "\nYou entered:"
+                echo -e "  Artist: ${CYAN}$raw_input_artist${RESET}"
+                echo -e "  Album:  ${CYAN}$raw_input_album${RESET}"
+
+                echo -e "\nThis will be written to metadata.db:"
+                echo -e "  Artist: ${YELLOW}$sel_artist${RESET}"
+                echo -e "  Album:  ${YELLOW}$sel_album${RESET}"
+
+                echo -ne "\nIs this correct? (y/n): "
+                read -r confirm
+
+                if [[ "$confirm" =~ ^[Yy]$ ]]; then
+                    break 2
+                else
+                    echo -e "${YELLOW}Let's try again...${RESET}"
+                fi
+            done
+
+        else
+            echo -e "${RED}Invalid selection. Please enter a valid number, C for custom, or 0 to cancel.${RESET}"
+        fi
+    done
+
+    escaped_artist="$(sqlite_escape "$sel_artist")"
+    escaped_album="$(sqlite_escape "$sel_album")"
+
+    echo -e "\nUpdating tracks in playlist $pid to artist='${YELLOW}$sel_artist${RESET}', album='${YELLOW}$sel_album${RESET}'..."
+
+    sqlite3 "$DB" "
+        UPDATE tracks
+        SET artist = '$escaped_artist',
+            album  = '$escaped_album'
+        WHERE playlist_id = '$(sqlite_escape "$pid")';
+    " || {
+        echo -e "${RED}Failed to update playlist ${pid}.${RESET}"
+        return 1
+    }
+
+    mkdir -p "$(dirname "$norm_rules_file")" || {
+        echo -e "${RED}Failed to create rules directory.${RESET}"
+        return 1
+    }
+
+    if [[ ! -f "$norm_rules_file" ]]; then
+        printf 'playlist_id|artist|album\n' > "$norm_rules_file"
+    fi
+
+    printf '%s|%s|%s\n' "$pid" "$sel_artist" "$sel_album" >> "$norm_rules_file"
+
+    echo -e "${GREEN}Done.${RESET}"
+    echo -e "${CYAN}Saved rule:${RESET} $pid | $sel_artist | $sel_album"
+}
+
+normalize_main() {
+    local pick
+    local chosen_id
+    local id
+    local info
+    local -a entries
+
+    ensure_environment || return $?
+
+    echo -e "${CYAN}=== Normalize Playlist Artist/Album ===${RESET}"
+    echo
+
+    mapfile -t entries < <(list_inconsistent_playlists)
+
+    if [[ "${#entries[@]}" -eq 0 ]]; then
+        echo -e "${GREEN}All playlists appear to be normalized.${RESET}"
+        return 0
+    fi
+
+    echo "Playlists needing normalization:"
+    echo
+
+    for i in "${!entries[@]}"; do
+        id="${entries[$i]%%|*}"
+        info="${entries[$i]#*|}"
+        printf "%2d) %s • %s\n" "$((i + 1))" "$id" "$info"
+    done
+
+    while true; do
+        echo -ne "\nChoose playlist to normalize (number, or 0 to return): "
+        read -r pick
+
+        if [[ "$pick" == "0" ]]; then
+            return 0
+        elif [[ "$pick" =~ ^[0-9]+$ ]] && (( pick >= 1 && pick <= ${#entries[@]} )); then
+            chosen_id="${entries[$((pick - 1))]%%|*}"
+            normalize_playlist_id "$chosen_id"
+            return $?
+        else
+            echo -e "${RED}Invalid selection. Please enter a number between 1 and ${#entries[@]}, or 0 to return.${RESET}"
+        fi
+    done
+}

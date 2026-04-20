@@ -1,0 +1,8 @@
+
+Expected artist dirs: 146
+Actual artist dirs:   176
+OK:                  146
+Missing:             0
+Unexpected:          30
+
+Log written to: /home/mrthingfish/.bin/ytplm/logs/missing-artist-paths.log
